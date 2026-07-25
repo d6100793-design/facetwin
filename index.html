@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FaceTwin 3D — 안면 디지털 트윈</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
+  :root{
+    --ink:#0B1B2B; --ink2:#112A42; --panel:#0F2438;
+    --blood:#D7263D; --paper:#F5F3EE; --muted:#8FA6BC;
+    --line:rgba(143,166,188,.22); --good:#4FD1A5;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--ink);color:var(--paper);font-family:'Archivo','Noto Sans KR',sans-serif;min-height:100vh;overflow-x:hidden}
+  .wrap{max-width:1240px;margin:0 auto;padding:26px 22px 60px}
+  .eyebrow{font-size:12px;letter-spacing:.3em;text-transform:uppercase;color:var(--blood);font-weight:700;display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .eyebrow::before{content:"";width:30px;height:2px;background:var(--blood)}
+  h1{font-size:clamp(26px,4vw,42px);font-weight:900;line-height:1.1;letter-spacing:-.02em}
+  h1 .sw{color:var(--blood)}
+  .sub{color:var(--muted);font-size:clamp(13px,1.4vw,16px);margin-top:8px;font-weight:500;line-height:1.5}
+
+  .stage{display:grid;grid-template-columns:1.5fr 1fr;gap:22px;margin-top:24px}
+  @media(max-width:940px){.stage{grid-template-columns:1fr}}
+
+  .viewport{
+    background:radial-gradient(circle at 50% 40%,#14304a 0%,#0a1826 100%);
+    border:1px solid var(--line);border-radius:16px;overflow:hidden;position:relative;
+    aspect-ratio:1/1;min-height:420px;
+  }
+  #three{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+  #three:active{cursor:grabbing}
+  #video{position:absolute;width:150px;height:112px;bottom:12px;right:12px;border-radius:10px;object-fit:cover;transform:scaleX(-1);border:1px solid var(--line);opacity:0;transition:opacity .3s;z-index:6}
+  #video.show{opacity:1}
+  .badge{position:absolute;top:12px;left:12px;z-index:5;background:rgba(11,27,43,.82);border:1px solid var(--line);border-radius:20px;padding:6px 13px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:7px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);transition:.3s}
+  .dot.live{background:var(--good);box-shadow:0 0 8px var(--good);animation:pulse 1.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+  .vp-hint{position:absolute;bottom:12px;left:12px;z-index:5;font-size:11px;color:var(--muted);background:rgba(11,27,43,.7);padding:5px 10px;border-radius:8px}
+  .placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:30px;z-index:2}
+  .placeholder .big{font-size:44px;margin-bottom:12px;opacity:.5}
+  .placeholder p{font-size:14px;line-height:1.6}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}
+  .panel h2{font-size:16px;font-weight:800;margin-bottom:4px}
+  .panel .hint{font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.5}
+  .toggle{display:flex;gap:6px;margin-bottom:16px;background:var(--ink2);padding:4px;border-radius:10px}
+  .toggle button{flex:1;border:none;background:transparent;color:var(--muted);padding:8px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;transition:.2s}
+  .toggle button.on{background:var(--blood);color:#fff}
+  .controls{display:flex;flex-direction:column;gap:8px}
+  .btn{border:none;border-radius:10px;padding:12px 16px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;transition:.2s;display:flex;align-items:center;justify-content:center;gap:8px}
+  .btn-primary{background:var(--blood);color:#fff}.btn-primary:hover{background:#b91f33}
+  .btn-ghost{background:transparent;border:1px solid var(--line);color:var(--paper)}.btn-ghost:hover{background:var(--ink2)}
+  label.btn{display:none}
+  input[type=file]{display:none}
+
+  .seg{display:flex;gap:6px;margin-top:14px}
+  .seg button{flex:1;border:1px solid var(--line);background:transparent;color:var(--muted);padding:8px 6px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;transition:.2s}
+  .seg button.on{background:var(--ink2);color:var(--paper);border-color:var(--blood)}
+
+  .sliders{margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
+  .slider-group{margin-bottom:18px}
+  .slider-group.locked{opacity:.4;pointer-events:none}
+  .slabel{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+  .slabel .name{font-size:14px;font-weight:700}
+  .slabel .val{font-size:13px;font-weight:900;color:var(--blood);font-variant-numeric:tabular-nums}
+  input[type=range]{-webkit-appearance:none;width:100%;height:5px;border-radius:5px;background:var(--ink2);outline:none;cursor:pointer}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--blood);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+  input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--blood);border:2px solid #fff;cursor:pointer}
+  .reset{margin-top:4px;font-size:12px;color:var(--muted);background:none;border:none;cursor:pointer;text-decoration:underline;font-family:inherit}
+  .reset:hover{color:var(--paper)}
+  .err{color:var(--blood);font-size:12.5px;margin-top:10px;line-height:1.5;display:none}
+  .foot{margin-top:26px;font-size:11.5px;color:#5E738A;line-height:1.6;max-width:88ch}
+  .foot b{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">FaceTwin 3D · Proof of Concept</div>
+  <h1>안면 디지털 트윈 <span class="sw">3D</span></h1>
+  <div class="sub">웹캠 또는 사진으로 얼굴을 3D로 재구성합니다. 마우스로 드래그해 상하좌우로 돌려보고, 코·턱을 조정해 미리 봅니다.<br>MediaPipe 468 랜드마크의 깊이(z)를 살려 Three.js로 입체 재구성 — 이 데모는 형태 재구성 단계의 개념 증명입니다.</div>
+
+  <div class="stage">
+    <div class="viewport" id="viewport">
+      <div class="badge"><span class="dot" id="statusDot"></span><span id="statusText">대기 중</span></div>
+      <div id="three"></div>
+      <video id="video" playsinline autoplay muted></video>
+      <div class="vp-hint" id="vpHint" style="display:none">드래그: 회전 · 휠: 확대 · 우클릭드래그: 이동</div>
+      <div class="placeholder" id="placeholder">
+        <div class="big">◉</div>
+        <p>웹캠을 켜거나 사진을 올려<br>3D 얼굴 모델을 생성하세요</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="toggle">
+        <button id="tabCam" class="on">웹캠 실시간</button>
+        <button id="tabPhoto">사진 업로드</button>
+      </div>
+      <h2>입력</h2>
+      <div class="hint" id="inputHint">카메라를 허용하면 실시간으로 3D 얼굴을 재구성합니다.</div>
+      <div class="controls">
+        <button class="btn btn-primary" id="startBtn">웹캠 켜기</button>
+        <label class="btn btn-ghost" id="uploadLabel" for="fileInput">사진 선택</label>
+        <input type="file" id="fileInput" accept="image/*">
+      </div>
+
+      <h2 style="margin-top:18px;margin-bottom:8px;font-size:14px">표면 표시</h2>
+      <div class="seg" id="renderSeg">
+        <button data-mode="solid" class="on">피부</button>
+        <button data-mode="anatomy">근육층</button>
+        <button data-mode="wire">와이어</button>
+        <button data-mode="points">포인트</button>
+      </div>
+      <div class="err" id="errBox"></div>
+
+      <div class="sliders">
+        <h2 style="margin-bottom:4px">성형 시뮬레이션</h2>
+        <div class="hint">얼굴이 인식되면 조정할 수 있습니다. 회전한 상태에서도 실시간 반영됩니다.</div>
+        <div class="slider-group locked" id="grp_noseH">
+          <div class="slabel"><span class="name">코 높이 (앞뒤)</span><span class="val" id="v_noseH">0%</span></div>
+          <input type="range" id="s_noseH" min="-30" max="50" value="0">
+        </div>
+        <div class="slider-group locked" id="grp_noseW">
+          <div class="slabel"><span class="name">콧볼 너비</span><span class="val" id="v_noseW">0%</span></div>
+          <input type="range" id="s_noseW" min="-40" max="30" value="0">
+        </div>
+        <div class="slider-group locked" id="grp_chin">
+          <div class="slabel"><span class="name">턱 길이</span><span class="val" id="v_chin">0%</span></div>
+          <input type="range" id="s_chin" min="-30" max="40" value="0">
+        </div>
+        <div class="slider-group locked" id="grp_jaw">
+          <div class="slabel"><span class="name">턱선 너비</span><span class="val" id="v_jaw">0%</span></div>
+          <input type="range" id="s_jaw" min="-40" max="25" value="0">
+        </div>
+        <button class="reset" id="resetBtn">모두 초기화</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <b>기술:</b> MediaPipe Face Landmarker(468 3D 랜드마크) + Three.js 3D 렌더링 · 브라우저 내 on-device 처리, 얼굴 데이터는 서버로 전송되지 않습니다. &nbsp;<b>한계:</b> 단일 카메라 기반 깊이 추정이라 실제 CT/구조광 스캔만큼 정밀하진 않습니다. <b>근육층 뷰</b>는 안면 근육 방향을 따라 생성한 시각화 컨셉으로, 실제 해부 스캔이 아닙니다(정확한 근육 정합은 CT/MRI 정합이 필요한 다음 단계). 이 데모는 형태 재구성·조정의 개념 증명입니다.
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const $ = id => document.getElementById(id);
+const statusDot=$('statusDot'), statusText=$('statusText');
+const startBtn=$('startBtn'), uploadLabel=$('uploadLabel'), fileInput=$('fileInput');
+const video=$('video'), placeholder=$('placeholder'), vpHint=$('vpHint'), errBox=$('errBox');
+const inputHint=$('inputHint');
+
+let landmarker=null, mode='cam', running=false, rafId=null, lastT=-1;
+let currentLandmarks=null, renderMode='solid';
+
+function setStatus(t,live){ statusText.textContent=t; statusDot.classList.toggle('live',!!live); }
+function showErr(m){ errBox.style.display='block'; errBox.textContent=m; }
+function clearErr(){ errBox.style.display='none'; }
+
+// ---------- Three.js setup ----------
+const host=$('three');
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+camera.position.set(0,0,3.2);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+host.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera, renderer.domElement);
+controls.enableDamping=true; controls.dampingFactor=0.08;
+controls.minDistance=1.6; controls.maxDistance=6;
+
+scene.add(new THREE.AmbientLight(0xffffff,0.75));
+const key=new THREE.DirectionalLight(0xffffff,1.1); key.position.set(1,1,2); scene.add(key);
+const rim=new THREE.DirectionalLight(0xD7263D,0.5); rim.position.set(-2,0.5,-1); scene.add(rim);
+
+const faceGroup=new THREE.Group(); scene.add(faceGroup);
+
+let solidMesh=null, wireMesh=null, pointsObj=null, anatomyMesh=null, geometry=null;
+let TESS=null; // triangle index list from MediaPipe
+
+// ---- procedural muscle texture (striated fibers, anatomy look) ----
+function makeMuscleTexture(){
+  const s=1024, c=document.createElement('canvas'); c.width=c.height=s;
+  const g=c.getContext('2d');
+  // base deep red flesh
+  const grad=g.createLinearGradient(0,0,s,s);
+  grad.addColorStop(0,'#7d1e22'); grad.addColorStop(.5,'#9e2b28'); grad.addColorStop(1,'#6f181d');
+  g.fillStyle=grad; g.fillRect(0,0,s,s);
+  // striated muscle fibers: many short curved strokes in radiating directions
+  // simulate major facial muscle groups by region-based fiber angles
+  const regions=[
+    {cx:.5,cy:.30,ang:-Math.PI/2,spread:.9},  // frontalis (forehead, vertical)
+    {cx:.32,cy:.5,ang:0.5,spread:.7},          // left cheek (zygomaticus, diagonal)
+    {cx:.68,cy:.5,ang:-0.5,spread:.7},         // right cheek
+    {cx:.5,cy:.62,ang:0,spread:1.1},           // orbicularis oris (mouth, horizontal-ish)
+    {cx:.5,cy:.8,ang:Math.PI/2,spread:.6},     // chin/mentalis vertical
+    {cx:.5,cy:.46,ang:0,spread:.5},            // nasalis
+  ];
+  for(let n=0;n<9000;n++){
+    const r=regions[(Math.random()*regions.length)|0];
+    const px=(r.cx + (Math.random()-.5)*r.spread)*s;
+    const py=(r.cy + (Math.random()-.5)*r.spread)*s;
+    const ang=r.ang + (Math.random()-.5)*0.5;
+    const len=6+Math.random()*16;
+    const light=Math.random();
+    g.strokeStyle=`rgba(${180+light*60|0},${40+light*50|0},${45+light*40|0},${0.25+light*0.4})`;
+    g.lineWidth=0.6+Math.random()*1.4;
+    g.beginPath();
+    g.moveTo(px,py);
+    g.quadraticCurveTo(px+Math.cos(ang)*len*.5, py+Math.sin(ang)*len*.5,
+                       px+Math.cos(ang)*len, py+Math.sin(ang)*len);
+    g.stroke();
+  }
+  // subtle fascia sheen speckles
+  for(let n=0;n<1200;n++){
+    g.fillStyle=`rgba(230,200,190,${Math.random()*0.12})`;
+    const px=Math.random()*s, py=Math.random()*s, rr=Math.random()*2.2;
+    g.beginPath(); g.arc(px,py,rr,0,6.283); g.fill();
+  }
+  const tex=new THREE.CanvasTexture(c);
+  tex.colorSpace=THREE.SRGBColorSpace;
+  return tex;
+}
+let muscleTex=null;
+
+function sizeRenderer(){
+  const r=host.getBoundingClientRect();
+  renderer.setSize(r.width,r.height,false);
+  camera.aspect=r.width/r.height; camera.updateProjectionMatrix();
+}
+new ResizeObserver(sizeRenderer).observe(host);
+sizeRenderer();
+
+function animate(){ requestAnimationFrame(animate); controls.update(); renderer.render(scene,camera); }
+animate();
+
+// Build geometry from 468 landmarks (normalized). We convert to centered coords.
+function landmarksToPositions(lms){
+  const pos=new Float32Array(lms.length*3);
+  for(let i=0;i<lms.length;i++){
+    // MediaPipe: x,y in [0,1] (image space), z ~ depth relative to face (smaller = closer)
+    pos[i*3]   = (lms[i].x-0.5)*2;      // x
+    pos[i*3+1] = -(lms[i].y-0.5)*2;     // y flip (screen y down -> world up)
+    pos[i*3+2] = -(lms[i].z)*2;         // z depth, invert so nose comes toward viewer
+  }
+  return pos;
+}
+
+function deform(lms){
+  const out=lms.map(p=>({x:p.x,y:p.y,z:p.z}));
+  const noseH=+$('s_noseH').value/100, noseW=+$('s_noseW').value/100;
+  const chin=+$('s_chin').value/100, jaw=+$('s_jaw').value/100;
+  // nose height => push forward in z (toward camera => more negative raw z) and slightly up
+  [1,2,4,5,6,19,94,168,197,195,45,51,48,278,275,20,60,290].forEach(i=>{
+    if(out[i]){ out[i].z -= noseH*0.05; out[i].y -= noseH*0.015; }
+  });
+  // nostril width
+  [129,64,98,240,235,219].forEach(i=>{ if(out[i]) out[i].x += noseW*0.028; });
+  [358,294,327,460,455,439].forEach(i=>{ if(out[i]) out[i].x -= noseW*0.028; });
+  // chin length
+  [152,148,176,150,136,377,400,378,379,199,175,171,396,377,152].forEach(i=>{
+    if(out[i]) out[i].y += chin*0.05;
+  });
+  // jaw width
+  [234,227,137,177,215,138,135,169,58,132].forEach(i=>{ if(out[i]) out[i].x += jaw*0.03; });
+  [454,447,366,401,435,367,364,394,288,361].forEach(i=>{ if(out[i]) out[i].x -= jaw*0.03; });
+  return out;
+}
+
+function ensureGeometry(lms){
+  if(geometry) return;
+  geometry=new THREE.BufferGeometry();
+  const pos=landmarksToPositions(lms);
+  geometry.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  // planar UVs from normalized landmark x/y (front projection) for muscle texture
+  const uv=new Float32Array(lms.length*2);
+  for(let i=0;i<lms.length;i++){ uv[i*2]=lms[i].x; uv[i*2+1]=1-lms[i].y; }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv,2));
+  if(TESS) geometry.setIndex(TESS);
+  geometry.computeVertexNormals();
+
+  const solidMat=new THREE.MeshStandardMaterial({color:0xE8C9B8,roughness:0.72,metalness:0.02,flatShading:false,side:THREE.DoubleSide});
+  solidMesh=new THREE.Mesh(geometry,solidMat);
+
+  const wireMat=new THREE.MeshBasicMaterial({color:0xD7263D,wireframe:true,transparent:true,opacity:0.55});
+  wireMesh=new THREE.Mesh(geometry,wireMat);
+
+  const ptMat=new THREE.PointsMaterial({color:0xD7263D,size:0.02});
+  pointsObj=new THREE.Points(geometry,ptMat);
+
+  // anatomy (muscle) mesh — shares geometry, muscle texture + red flesh shading
+  if(!muscleTex) muscleTex=makeMuscleTexture();
+  const anatomyMat=new THREE.MeshStandardMaterial({
+    map:muscleTex, roughness:0.55, metalness:0.05,
+    color:0xbf4a44, side:THREE.DoubleSide,
+    emissive:0x3a0d0f, emissiveIntensity:0.25
+  });
+  anatomyMesh=new THREE.Mesh(geometry,anatomyMat);
+
+  faceGroup.add(solidMesh,anatomyMesh,wireMesh,pointsObj);
+  applyRenderMode();
+}
+
+function applyRenderMode(){
+  if(!solidMesh) return;
+  solidMesh.visible  = renderMode==='solid';
+  anatomyMesh.visible= renderMode==='anatomy';
+  wireMesh.visible   = renderMode==='wire' || renderMode==='solid';
+  pointsObj.visible  = renderMode==='points';
+  if(renderMode==='solid') wireMesh.material.opacity=0.12;
+  else if(renderMode==='wire') wireMesh.material.opacity=0.75;
+}
+
+function updateGeometry(lms){
+  const shaped=deform(lms);
+  ensureGeometry(shaped);
+  const pos=geometry.attributes.position.array;
+  const src=landmarksToPositions(shaped);
+  for(let i=0;i<pos.length;i++) pos[i]=src[i];
+  geometry.attributes.position.needsUpdate=true;
+  geometry.computeVertexNormals();
+}
+
+// ---------- MediaPipe ----------
+async function initLandmarker(){
+  setStatus('모델 로딩 중…');
+  const fileset=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  landmarker=await FaceLandmarker.createFromOptions(fileset,{
+    baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",delegate:"GPU"},
+    outputFaceBlendshapes:false, runningMode:"VIDEO", numFaces:1
+  });
+  // Build triangle index list from MediaPipe's built-in tesselation.
+  // FACE_LANDMARKS_TESSELATION is 2556 edges, ordered in consecutive groups of 3
+  // that each form one triangle (edge a->b, b->c, c->a).
+  try{
+    const tess=FaceLandmarker.FACE_LANDMARKS_TESSELATION;
+    if(tess && tess.length){
+      const idx=[];
+      for(let i=0;i+2<tess.length;i+=3){
+        idx.push(tess[i].start, tess[i+1].start, tess[i+2].start);
+      }
+      TESS=idx;
+    }
+  }catch(e){ /* wire/points still work without surface */ }
+  setStatus('준비됨');
+}
+const ready=initLandmarker().catch(e=>{ showErr('모델 로딩 실패: 인터넷 연결 확인. '+e.message); setStatus('오류'); });
+
+// Triangulation is derived from MediaPipe's built-in FACE_LANDMARKS_TESSELATION
+// inside initLandmarker() — no external fetch needed.
+
+// ---------- camera loop ----------
+async function loop(){
+  if(!running||mode!=='cam') return;
+  if(video.currentTime!==lastT && video.videoWidth){
+    lastT=video.currentTime;
+    const res=landmarker.detectForVideo(video,performance.now());
+    if(res.faceLandmarks&&res.faceLandmarks.length){
+      currentLandmarks=res.faceLandmarks[0];
+      updateGeometry(currentLandmarks);
+      unlock(); setStatus('3D 재구성 중',true);
+    }else{ setStatus('얼굴을 찾는 중…',true); }
+  }
+  rafId=requestAnimationFrame(loop);
+}
+
+async function startCam(){
+  clearErr(); await ready;
+  if(!landmarker){ showErr('모델이 아직 로드되지 않았습니다.'); return; }
+  try{
+    await landmarker.setOptions({runningMode:'VIDEO'});
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:960,height:720},audio:false});
+    video.srcObject=stream; await video.play();
+    video.classList.add('show'); placeholder.style.display='none'; vpHint.style.display='block';
+    running=true; startBtn.textContent='웹캠 끄기'; startBtn.dataset.on='1';
+    setStatus('얼굴을 찾는 중…',true); loop();
+  }catch(e){ showErr('카메라 접근 실패: 권한을 허용했는지 확인하세요. https 또는 localhost에서만 동작합니다. 사진 업로드를 이용할 수도 있습니다.'); setStatus('카메라 오류'); }
+}
+function stopCam(){
+  running=false; if(rafId)cancelAnimationFrame(rafId);
+  if(video.srcObject){video.srcObject.getTracks().forEach(t=>t.stop());video.srcObject=null;}
+  video.classList.remove('show');
+  startBtn.textContent='웹캠 켜기'; startBtn.dataset.on='';
+  setStatus('대기 중');
+}
+startBtn.onclick=()=> startBtn.dataset.on?stopCam():startCam();
+
+// ---------- render mode seg ----------
+$('renderSeg').querySelectorAll('button').forEach(b=>{
+  b.onclick=()=>{
+    $('renderSeg').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); renderMode=b.dataset.mode; applyRenderMode();
+  };
+});
+
+// ---------- sliders ----------
+['noseH','noseW','chin','jaw'].forEach(k=>{
+  const el=$('s_'+k), val=$('v_'+k);
+  el.oninput=()=>{ val.textContent=(el.value>0?'+':'')+el.value+'%'; if(currentLandmarks) updateGeometry(currentLandmarks); };
+});
+$('resetBtn').onclick=()=>{
+  ['noseH','noseW','chin','jaw'].forEach(k=>{ $('s_'+k).value=0; $('v_'+k).textContent='0%'; });
+  if(currentLandmarks) updateGeometry(currentLandmarks);
+};
+function unlock(){ document.querySelectorAll('.slider-group').forEach(g=>g.classList.remove('locked')); }
+
+// ---------- tabs ----------
+const tabCam=$('tabCam'), tabPhoto=$('tabPhoto');
+async function switchMode(m){
+  if(mode===m) return; mode=m;
+  tabCam.classList.toggle('on',m==='cam'); tabPhoto.classList.toggle('on',m==='photo');
+  startBtn.style.display=m==='cam'?'flex':'none';
+  uploadLabel.style.display=m==='photo'?'flex':'none';
+  inputHint.textContent=m==='cam'?'카메라를 허용하면 실시간으로 3D 얼굴을 재구성합니다.':'정면 또는 약간 측면 사진을 올리면 3D로 재구성합니다.';
+  if(m==='cam'){ vpHint.style.display=running?'block':'none'; }
+  else{ stopCam(); if(landmarker) await landmarker.setOptions({runningMode:'IMAGE'}); }
+}
+tabCam.onclick=()=>switchMode('cam');
+tabPhoto.onclick=()=>switchMode('photo');
+
+// ---------- photo ----------
+fileInput.onchange=e=>{
+  const f=e.target.files[0]; if(!f)return; clearErr();
+  const img=new Image();
+  img.onload=async ()=>{
+    await ready; await landmarker.setOptions({runningMode:'IMAGE'});
+    const res=landmarker.detect(img);
+    if(res.faceLandmarks&&res.faceLandmarks.length){
+      currentLandmarks=res.faceLandmarks[0];
+      placeholder.style.display='none'; vpHint.style.display='block';
+      updateGeometry(currentLandmarks); unlock();
+      setStatus('3D 모델 생성됨',false);
+    }else{ showErr('사진에서 얼굴을 찾지 못했습니다. 정면·밝은 사진을 사용하세요.'); setStatus('인식 실패'); }
+  };
+  img.src=URL.createObjectURL(f);
+};
+</script>
+</body>
+</html>
